@@ -7,14 +7,16 @@ struct ThresholdCrossing: Equatable {
 }
 
 /// Pure de-dup logic: fires each threshold once per limit window, and
-/// re-arms when the window's `resetsAt` changes. Only active limits are
-/// considered — the same set the menu bar icon reflects.
+/// re-arms when the window's `resetsAt` changes. Every limit is considered,
+/// not just the active one — the endpoint marks only one window "active" at
+/// a time, but the weekly cap routinely sits above common thresholds while
+/// inactive, and a user watching it still wants the warning.
 struct ThresholdEvaluator {
     private var fired: Set<String> = []
 
     mutating func evaluate(_ limits: [LimitGauge], thresholds: [Int]) -> [ThresholdCrossing] {
         var crossings: [ThresholdCrossing] = []
-        for gauge in limits where gauge.isActive {
+        for gauge in limits {
             for threshold in thresholds.sorted() where gauge.percent >= threshold {
                 let key = "\(gauge.id)-\(threshold)-\(gauge.resetsAt.timeIntervalSince1970)"
                 guard !fired.contains(key) else { continue }

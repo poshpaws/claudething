@@ -46,13 +46,16 @@ struct ThresholdEvaluatorTests {
         #expect(afterReset.map(\.threshold) == [75])
     }
 
-    @Test func inactive_limit_is_ignored() {
+    @Test func inactive_limit_still_notifies() {
+        // The weekly limit routinely sits above common thresholds while
+        // is_active is false (the endpoint marks only one "primary" window
+        // active) — a user watching weekly spend still wants the warning.
         var evaluator = ThresholdEvaluator()
         let inactive = LimitGauge(
             id: "weekly_all", kind: .weeklyAll, percent: 95, severity: .critical,
             resetsAt: .init(timeIntervalSince1970: 1), isActive: false
         )
-        #expect(evaluator.evaluate([inactive], thresholds: [75]).isEmpty)
+        #expect(evaluator.evaluate([inactive], thresholds: [75]).map(\.threshold) == [75])
     }
 }
 
