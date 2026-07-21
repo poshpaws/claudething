@@ -114,8 +114,8 @@ Complete — deliverables in `docs/`:
 
 1. ~~**Spike: verify OAuth usage endpoint**~~ — **DONE, GO** ([findings](spike-usage-endpoint.md)): endpoint confirmed, auth via Keychain token, response shape documented, real spend data available.
 2. ~~Project scaffold~~ — **DONE**: xcodegen project, `MenuBarExtra` + popover per mock, `LSUIElement`, launch-at-login, MVVM skeleton with preview services, 11 unit tests green, launch verified on-screen.
-3. Transcript parser: JSONL discovery, incremental parse, token extraction, fixture-based tests.
-4. Pricing engine: bundled price table, cost estimation per model, daily/weekly rollups.
+3. ~~Transcript parser~~ — **DONE**: incremental JSONL reader with byte offsets, FSEvents watch, tolerant record parsing, fixture tests. Live in popover.
+4. ~~Pricing engine~~ — **DONE**: bundled `model-prices.json` (per-TTL cache-write rates), per-model rollups, unknown models never guessed.
 5. ~~Limits poller~~ — **DONE**: Keychain credential store, tolerant endpoint decoder, 60 s poll with exponential backoff (cap 900 s), 401 → Keychain re-read → retry → reauth-required. Live data verified in popover.
 6. Menu bar icon states + popover UI (gauges, countdowns, spend, model table, sparkline).
 7. Threshold notifications with per-window de-duplication.

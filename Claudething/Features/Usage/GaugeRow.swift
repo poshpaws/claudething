@@ -7,7 +7,7 @@ struct GaugeRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text(title)
+                Text(gauge.displayTitle)
                     .fontWeight(.medium)
                 if gauge.isActive {
                     Text("active")
@@ -35,15 +35,6 @@ struct GaugeRow: View {
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
             .monospacedDigit()
-        }
-    }
-
-    private var title: String {
-        switch gauge.kind {
-        case .session: "Session (5 h)"
-        case .weeklyAll: "Weekly — all models"
-        case .weeklyOpus: "Weekly — Opus"
-        case .unknown: gauge.id
         }
     }
 

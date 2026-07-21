@@ -6,7 +6,9 @@ enum AppContainer {
     static func makeUsageViewModel() -> UsageViewModel {
         let viewModel = UsageViewModel(
             credentialStore: KeychainCredentialStore(),
-            usageClient: LiveUsageClient()
+            usageClient: LiveUsageClient(),
+            notifier: LiveNotifier(),
+            thresholds: { NotificationSettings.currentThresholds() }
         )
         viewModel.startPolling()
         viewModel.observe(makeTranscriptStore())

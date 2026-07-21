@@ -43,6 +43,14 @@ struct UsageStateTests {
     }
 }
 
+@MainActor
+private final class FakeNotifier: Notifying {
+    private(set) var calls: [(limits: [LimitGauge], thresholds: [Int])] = []
+    func evaluate(_ limits: [LimitGauge], thresholds: [Int]) {
+        calls.append((limits, thresholds))
+    }
+}
+
 private struct FakeCredentialStore: CredentialStore {
     var token: String?
     func accessToken() throws -> String? { token }
@@ -82,6 +90,22 @@ struct UsageViewModelTests {
         #expect(sut.state.lastUpdated == Self.snapshot.fetchedAt)
         #expect(sut.state.mode == .live)
         #expect(client.fetchCount == 1)
+    }
+
+    @Test func refresh_evaluates_notification_thresholds_against_new_limits() async {
+        let notifier = FakeNotifier()
+        let sut = UsageViewModel(
+            credentialStore: FakeCredentialStore(token: "tok"),
+            usageClient: FakeUsageClient(snapshot: Self.snapshot),
+            notifier: notifier,
+            thresholds: { [80, 95] }
+        )
+
+        await sut.refresh()
+
+        #expect(notifier.calls.count == 1)
+        #expect(notifier.calls[0].limits == Self.snapshot.limits)
+        #expect(notifier.calls[0].thresholds == [80, 95])
     }
 
     @Test func apply_estimate_updates_state_without_touching_limits() async {

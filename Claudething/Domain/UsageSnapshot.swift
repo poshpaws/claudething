@@ -28,6 +28,17 @@ struct LimitGauge: Equatable, Identifiable {
     var isActive: Bool
 }
 
+extension LimitGauge {
+    var displayTitle: String {
+        switch kind {
+        case .session: "Session (5 h)"
+        case .weeklyAll: "Weekly — all models"
+        case .weeklyOpus: "Weekly — Opus"
+        case .unknown: id
+        }
+    }
+}
+
 /// Monetary amount in minor units, as delivered by `spend.used`.
 struct Money: Equatable {
     var amountMinor: Int

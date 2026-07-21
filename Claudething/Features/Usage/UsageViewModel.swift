@@ -9,15 +9,25 @@ final class UsageViewModel {
 
     private let credentialStore: CredentialStore
     private let usageClient: UsageClient
+    private let notifier: Notifying
+    private let thresholds: @MainActor () -> [Int]
+
     // nonisolated(unsafe): mutated only on MainActor; deinit (nonisolated in
     // Swift 6) must still be able to cancel them.
     private nonisolated(unsafe) var pollTask: Task<Void, Never>?
     private nonisolated(unsafe) var estimateTask: Task<Void, Never>?
     private var consecutiveFailures = 0
 
-    init(credentialStore: CredentialStore, usageClient: UsageClient) {
+    init(
+        credentialStore: CredentialStore,
+        usageClient: UsageClient,
+        notifier: Notifying = NullNotifier(),
+        thresholds: @escaping @MainActor () -> [Int] = { [75, 90] }
+    ) {
         self.credentialStore = credentialStore
         self.usageClient = usageClient
+        self.notifier = notifier
+        self.thresholds = thresholds
     }
 
     deinit {
@@ -60,7 +70,7 @@ final class UsageViewModel {
     }
 
     /// Merge a transcript-derived estimate. Called by the TranscriptStore
-    /// stream consumer (task 3); wired to preview data until then.
+    /// stream consumer; wired to preview data in SwiftUI previews.
     func apply(estimate: SpendEstimate) {
         state.estimate = estimate
     }
@@ -97,5 +107,12 @@ final class UsageViewModel {
         state.lastUpdated = snapshot.fetchedAt
         state.mode = .live
         consecutiveFailures = 0
+        notifier.evaluate(snapshot.limits, thresholds: thresholds())
     }
+}
+
+/// No-op notifier for previews and tests that don't care about notifications.
+@MainActor
+struct NullNotifier: Notifying {
+    func evaluate(_ limits: [LimitGauge], thresholds: [Int]) {}
 }
