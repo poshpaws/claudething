@@ -120,7 +120,7 @@ Complete — deliverables in `docs/`:
 6. ~~Menu bar icon states + popover UI~~ — **DONE** (built with scaffold, task 2).
 7. ~~Threshold notifications~~ — **DONE**: pure `ThresholdEvaluator`, per-window de-dup, live `UNUserNotificationCenter` delivery.
 8. ~~Settings~~ — **DONE**: thresholds (steppers), launch at login, menu bar percent toggle, all `@AppStorage`. Poll interval not exposed (fixed 60 s base + backoff — not worth a setting).
-9. Signing, notarisation, build script. *(remaining)*
+9. ~~Signing, notarisation, build script~~ — **DONE**: `build.sh` (build → sign → notarise → staple → zip), `.github/workflows/release.yml` on `v*` tags. Pinned `CODE_SIGN_IDENTITY: "Developer ID Application"` (not Automatic — that silently picked an Apple Development cert, which `spctl` rejects for distribution) — also fixes the recurring Keychain-grant-needs-re-approval issue by keeping Debug and Release on one stable identity.
 
 ### Discovered Task List
 

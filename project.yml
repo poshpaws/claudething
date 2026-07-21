@@ -20,7 +20,8 @@ targets:
         INFOPLIST_KEY_LSUIElement: YES
         SWIFT_VERSION: "6.0"
         ENABLE_HARDENED_RUNTIME: YES
-        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Developer ID Application"
         DEVELOPMENT_TEAM: U3T5VYWPDN
         ENABLE_APP_SANDBOX: NO
   ClaudethingTests:
@@ -34,5 +35,6 @@ targets:
       base:
         SWIFT_VERSION: "6.0"
         GENERATE_INFOPLIST_FILE: YES
-        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Developer ID Application"
         DEVELOPMENT_TEAM: U3T5VYWPDN

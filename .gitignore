@@ -1,4 +1,6 @@
 build/
+.build/
+dist/
 Claudething.xcodeproj/
 .DS_Store
 xcuserdata/
