@@ -10,8 +10,9 @@ final class UsageViewModel {
     private let credentialStore: CredentialStore
     private let usageClient: UsageClient
     // nonisolated(unsafe): mutated only on MainActor; deinit (nonisolated in
-    // Swift 6) must still be able to cancel it.
+    // Swift 6) must still be able to cancel them.
     private nonisolated(unsafe) var pollTask: Task<Void, Never>?
+    private nonisolated(unsafe) var estimateTask: Task<Void, Never>?
     private var consecutiveFailures = 0
 
     init(credentialStore: CredentialStore, usageClient: UsageClient) {
@@ -21,6 +22,18 @@ final class UsageViewModel {
 
     deinit {
         pollTask?.cancel()
+        estimateTask?.cancel()
+    }
+
+    /// Consume transcript-derived estimates for the app's lifetime.
+    func observe(_ store: any TranscriptStoring) {
+        estimateTask?.cancel()
+        estimateTask = Task {
+            await store.start()
+            for await estimate in store.estimates {
+                apply(estimate: estimate)
+            }
+        }
     }
 
     /// Poll the usage endpoint until cancelled, backing off on failure.

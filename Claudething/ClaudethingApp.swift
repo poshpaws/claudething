@@ -10,9 +10,6 @@ struct ClaudethingApp: App {
     var body: some Scene {
         MenuBarExtra("claudething", systemImage: iconName) {
             PopoverView(viewModel: viewModel)
-                .task {
-                    viewModel.apply(estimate: PreviewData.estimate)
-                }
         }
         .menuBarExtraStyle(.window)
 
