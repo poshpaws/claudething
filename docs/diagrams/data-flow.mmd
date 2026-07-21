@@ -1,0 +1,34 @@
+sequenceDiagram
+    participant VM as UsageViewModel
+    participant P as LimitsPoller
+    participant K as Keychain
+    participant API as api.anthropic.com
+    participant T as TranscriptStore
+    participant FS as ~/.claude/projects
+    participant N as Notifier
+
+    Note over VM,N: Launch
+    VM->>P: start()
+    P->>K: read access token
+    K-->>P: token (or none → transcript-only mode)
+    P->>API: GET /api/oauth/usage
+    API-->>P: limits[], spend, extra_usage
+    P-->>VM: UsageSnapshot
+    VM->>N: evaluate(thresholds, severity)
+    N-->>N: de-dup per window, fire if crossed
+
+    Note over VM,N: Live session (file change)
+    FS-->>T: FSEvents: JSONL appended
+    T->>T: incremental parse from saved offset
+    T->>T: price tokens (PricingEngine)
+    T-->>VM: SpendEstimate (today / 7 days / per model)
+
+    Note over VM,N: Token expiry
+    P->>API: GET /api/oauth/usage
+    API-->>P: 401
+    P->>K: re-read token (Claude Code refreshed it)
+    alt fresh token found
+        P->>API: retry
+    else token still stale
+        P-->>VM: degraded(.reauthRequired)
+    end

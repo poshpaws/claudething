@@ -1,0 +1,39 @@
+flowchart TB
+    subgraph app["claudething.app (SwiftUI, macOS 14+)"]
+        direction TB
+        subgraph ui["UI"]
+            icon["MenuBarExtra icon<br/>(normal / warning / critical / limited)"]
+            popover["Popover view<br/>(gauges, spend, model table, sparkline)"]
+            settings["Settings view"]
+        end
+        vm["UsageViewModel<br/>(@MainActor @Observable)"]
+        notifier["Notifier<br/>(threshold de-dup)"]
+        subgraph services["Services (protocol-injected)"]
+            direction TB
+            poller["LimitsPoller"]
+            credstore["CredentialStore"]
+            watcher["TranscriptStore<br/>(FSEvents watcher +<br/>incremental JSONL parser)"]
+            pricing["PricingEngine"]
+        end
+    end
+
+    subgraph external["External"]
+        direction TB
+        keychain[("macOS Keychain<br/>'Claude Code-credentials'")]
+        api["api.anthropic.com<br/>GET /api/oauth/usage"]
+        transcripts[("~/.claude/projects/**/*.jsonl")]
+        prices[("Price table<br/>(bundled + remote refresh)")]
+        unc["UserNotifications"]
+    end
+
+    icon --> vm
+    popover --> vm
+    settings --> vm
+    vm --> poller
+    vm --> watcher
+    vm --> notifier
+    poller --> credstore --> keychain
+    poller --> api
+    watcher --> transcripts
+    watcher --> pricing --> prices
+    notifier --> unc
