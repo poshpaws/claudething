@@ -12,10 +12,11 @@ final class UsageViewModel {
     private let notifier: Notifying
     private let thresholds: @MainActor () -> [Int]
 
-    // nonisolated(unsafe): mutated only on MainActor; deinit (nonisolated in
-    // Swift 6) must still be able to cancel them.
-    private nonisolated(unsafe) var pollTask: Task<Void, Never>?
-    private nonisolated(unsafe) var estimateTask: Task<Void, Never>?
+    // @ObservationIgnored: not UI state, and required before nonisolated(unsafe)
+    // has any effect — the @Observable macro's tracked-accessor wrapper is
+    // what made the plain `nonisolated(unsafe)` a no-op.
+    @ObservationIgnored private nonisolated(unsafe) var pollTask: Task<Void, Never>?
+    @ObservationIgnored private nonisolated(unsafe) var estimateTask: Task<Void, Never>?
     private var consecutiveFailures = 0
 
     init(
