@@ -1,0 +1,88 @@
+import Foundation
+import Observation
+
+/// Owns UsageState; merges endpoint snapshots and transcript estimates into it.
+@MainActor
+@Observable
+final class UsageViewModel {
+    private(set) var state = UsageState()
+
+    private let credentialStore: CredentialStore
+    private let usageClient: UsageClient
+    // nonisolated(unsafe): mutated only on MainActor; deinit (nonisolated in
+    // Swift 6) must still be able to cancel it.
+    private nonisolated(unsafe) var pollTask: Task<Void, Never>?
+    private var consecutiveFailures = 0
+
+    init(credentialStore: CredentialStore, usageClient: UsageClient) {
+        self.credentialStore = credentialStore
+        self.usageClient = usageClient
+    }
+
+    deinit {
+        pollTask?.cancel()
+    }
+
+    /// Poll the usage endpoint until cancelled, backing off on failure.
+    func startPolling() {
+        pollTask?.cancel()
+        pollTask = Task {
+            while !Task.isCancelled {
+                await refresh()
+                let interval = PollInterval.seconds(afterFailures: consecutiveFailures)
+                try? await Task.sleep(for: .seconds(interval))
+            }
+        }
+    }
+
+    /// Single fetch: read token, hit the usage endpoint, merge the snapshot.
+    /// On 401 the Keychain is re-read once (Claude Code refreshes the token
+    /// itself); a second 401 means the user must re-auth via Claude Code.
+    func refresh() async {
+        guard let token = try? credentialStore.accessToken() else {
+            state.mode = .transcriptOnly
+            return
+        }
+        await fetch(token: token, onUnauthorised: .retryWithFreshToken)
+    }
+
+    /// Merge a transcript-derived estimate. Called by the TranscriptStore
+    /// stream consumer (task 3); wired to preview data until then.
+    func apply(estimate: SpendEstimate) {
+        state.estimate = estimate
+    }
+
+    private enum UnauthorisedPolicy {
+        case retryWithFreshToken
+        case requireReauth
+    }
+
+    private func fetch(token: String, onUnauthorised policy: UnauthorisedPolicy) async {
+        do {
+            apply(try await usageClient.fetchUsage(token: token))
+        } catch UsageClientError.unauthorised {
+            await handleUnauthorised(policy)
+        } catch {
+            state.mode = .stale
+            consecutiveFailures += 1
+        }
+    }
+
+    private func handleUnauthorised(_ policy: UnauthorisedPolicy) async {
+        guard policy == .retryWithFreshToken,
+              let fresh = try? credentialStore.accessToken()
+        else {
+            state.mode = .reauthRequired
+            return
+        }
+        await fetch(token: fresh, onUnauthorised: .requireReauth)
+    }
+
+    private func apply(_ snapshot: UsageSnapshot) {
+        state.limits = snapshot.limits
+        state.creditSpend = snapshot.creditSpend
+        state.lastUpdated = snapshot.fetchedAt
+        state.mode = .live
+        consecutiveFailures = 0
+    }
+}

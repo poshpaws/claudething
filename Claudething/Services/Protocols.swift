@@ -1,0 +1,24 @@
+import Foundation
+
+/// Read-only access to Claude Code's OAuth credentials. Returns nil when no
+/// credentials exist — the app then runs in transcript-only mode.
+protocol CredentialStore: Sendable {
+    func accessToken() throws -> String?
+}
+
+/// Client for `GET /api/oauth/usage`.
+protocol UsageClient: Sendable {
+    func fetchUsage(token: String) async throws -> UsageSnapshot
+}
+
+/// Transcript-derived spend estimates (task 3 — not yet implemented).
+protocol TranscriptStoring: Sendable {
+    var estimates: AsyncStream<SpendEstimate> { get }
+    func start() async
+}
+
+/// Threshold notifications (task 7 — not yet implemented).
+@MainActor
+protocol Notifying {
+    func evaluate(_ limits: [LimitGauge], thresholds: [Int])
+}
