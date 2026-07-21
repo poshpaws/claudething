@@ -61,7 +61,13 @@ struct PopoverView: View {
 
     private var footer: some View {
         HStack {
-            Button("Settings…") { openSettings() }
+            Button("Settings…") {
+                // LSUIElement apps don't get an activation policy that
+                // raises new windows automatically — without this the
+                // Settings window opens behind everything else.
+                NSApp.activate(ignoringOtherApps: true)
+                openSettings()
+            }
             Spacer()
             Button("Quit") { NSApp.terminate(nil) }
         }

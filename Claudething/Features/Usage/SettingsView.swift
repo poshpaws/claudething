@@ -9,24 +9,41 @@ struct SettingsView: View {
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
-        Form {
-            Toggle("Show percentage in menu bar", isOn: $showPercent)
-            Toggle("Launch at login", isOn: $launchAtLogin)
-                .onChange(of: launchAtLogin) { _, enabled in
-                    updateLaunchAtLogin(enabled)
-                }
-            Stepper(
-                "Warning at \(warningThreshold)%",
-                value: $warningThreshold, in: 10...criticalThreshold - 1, step: 5
-            )
-            Stepper(
-                "Critical at \(criticalThreshold)%",
-                value: $criticalThreshold, in: warningThreshold + 1...99, step: 5
-            )
+        VStack(alignment: .leading, spacing: 14) {
+            row("Show percentage in menu bar") {
+                Toggle("", isOn: $showPercent).labelsHidden()
+            }
+            row("Launch at login") {
+                Toggle("", isOn: $launchAtLogin).labelsHidden()
+                    .onChange(of: launchAtLogin) { _, enabled in
+                        updateLaunchAtLogin(enabled)
+                    }
+            }
+            row("Warning at \(warningThreshold)%") {
+                Stepper("", value: $warningThreshold, in: 10...criticalThreshold - 1, step: 5)
+                    .labelsHidden()
+            }
+            row("Critical at \(criticalThreshold)%") {
+                Stepper("", value: $criticalThreshold, in: warningThreshold + 1...99, step: 5)
+                    .labelsHidden()
+            }
+            Divider()
+            Link("View usage & billing on Anthropic", destination: Self.billingURL)
+                .font(.system(size: 12))
         }
         .padding(16)
         .frame(width: 320)
     }
+
+    private func row(_ label: String, @ViewBuilder control: () -> some View) -> some View {
+        HStack {
+            Text(label).font(.system(size: 13))
+            Spacer()
+            control()
+        }
+    }
+
+    private static let billingURL = URL(string: "https://claude.ai/new#settings/usage")!
 
     private func updateLaunchAtLogin(_ enabled: Bool) {
         do {

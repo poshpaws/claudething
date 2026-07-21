@@ -117,10 +117,10 @@ Complete — deliverables in `docs/`:
 3. ~~Transcript parser~~ — **DONE**: incremental JSONL reader with byte offsets, FSEvents watch, tolerant record parsing, fixture tests. Live in popover.
 4. ~~Pricing engine~~ — **DONE**: bundled `model-prices.json` (per-TTL cache-write rates), per-model rollups, unknown models never guessed.
 5. ~~Limits poller~~ — **DONE**: Keychain credential store, tolerant endpoint decoder, 60 s poll with exponential backoff (cap 900 s), 401 → Keychain re-read → retry → reauth-required. Live data verified in popover.
-6. Menu bar icon states + popover UI (gauges, countdowns, spend, model table, sparkline).
-7. Threshold notifications with per-window de-duplication.
-8. Settings: thresholds, poll interval, launch at login (`@AppStorage`).
-9. Signing, notarisation, build script.
+6. ~~Menu bar icon states + popover UI~~ — **DONE** (built with scaffold, task 2).
+7. ~~Threshold notifications~~ — **DONE**: pure `ThresholdEvaluator`, per-window de-dup, live `UNUserNotificationCenter` delivery.
+8. ~~Settings~~ — **DONE**: thresholds (steppers), launch at login, menu bar percent toggle, all `@AppStorage`. Poll interval not exposed (fixed 60 s base + backoff — not worth a setting).
+9. Signing, notarisation, build script. *(remaining)*
 
 ### Discovered Task List
 
