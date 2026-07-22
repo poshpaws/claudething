@@ -40,11 +40,16 @@ jobs:
             -derivedDataPath .build \
             build
 
-      - name: Package
+      - name: Package DMG
         run: |
-          mkdir -p dist
-          cp -R .build/Build/Products/Release/claudething.app dist/
-          ditto -c -k --keepParent dist/claudething.app dist/claudething.zip
+          mkdir -p dist dmg-root
+          cp -R .build/Build/Products/Release/claudething.app dmg-root/
+          ln -s /Applications dmg-root/Applications
+          hdiutil create -volname "claudething" \
+            -srcfolder dmg-root \
+            -ov -format UDZO \
+            dist/claudething.dmg
+          codesign --force --sign "Developer ID Application" dist/claudething.dmg
 
       - name: Notarise
         env:
@@ -54,17 +59,15 @@ jobs:
         run: |
           KEY_PATH="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
           echo -n "$APPLE_API_KEY_BASE64" | base64 --decode -o "$KEY_PATH"
-          xcrun notarytool submit dist/claudething.zip \
+          xcrun notarytool submit dist/claudething.dmg \
             --key "$KEY_PATH" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" \
             --wait
-          xcrun stapler staple dist/claudething.app
-          rm dist/claudething.zip
-          ditto -c -k --keepParent dist/claudething.app dist/claudething.zip
+          xcrun stapler staple dist/claudething.dmg
 
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG_NAME" dist/claudething.zip \
+          gh release create "$TAG_NAME" dist/claudething.dmg \
             --title "$TAG_NAME" --generate-notes
