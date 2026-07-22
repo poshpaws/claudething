@@ -33,17 +33,20 @@ jobs:
       - name: Build
         run: |
           xcodegen generate
-          xcodebuild \
+          xcodebuild archive \
             -project Claudething.xcodeproj \
             -scheme claudething \
             -configuration Release \
-            -derivedDataPath .build \
-            build
+            -archivePath .build/claudething.xcarchive
+          xcodebuild -exportArchive \
+            -archivePath .build/claudething.xcarchive \
+            -exportPath .build/export \
+            -exportOptionsPlist ExportOptions.plist
 
       - name: Package DMG
         run: |
           mkdir -p dist dmg-root
-          cp -R .build/Build/Products/Release/claudething.app dmg-root/
+          cp -R .build/export/claudething.app dmg-root/
           ln -s /Applications dmg-root/Applications
           hdiutil create -volname "claudething" \
             -srcfolder dmg-root \
