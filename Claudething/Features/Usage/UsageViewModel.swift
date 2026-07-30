@@ -19,6 +19,11 @@ final class UsageViewModel {
     @ObservationIgnored private nonisolated(unsafe) var estimateTask: Task<Void, Never>?
     private var consecutiveFailures = 0
 
+    /// In-memory cache of the Keychain-read token. Avoids hitting the Keychain
+    /// (and the OS access-consent prompt) on every poll cycle; only re-read on
+    /// a 401, when the cached token is known stale.
+    @ObservationIgnored private var cachedToken: String?
+
     init(
         credentialStore: CredentialStore,
         usageClient: UsageClient,
@@ -63,11 +68,20 @@ final class UsageViewModel {
     /// On 401 the Keychain is re-read once (Claude Code refreshes the token
     /// itself); a second 401 means the user must re-auth via Claude Code.
     func refresh() async {
-        guard let token = try? credentialStore.accessToken() else {
+        guard let token = currentToken() else {
             state.mode = .transcriptOnly
             return
         }
         await fetch(token: token, onUnauthorised: .retryWithFreshToken)
+    }
+
+    /// Cached token if we have one; otherwise reads the Keychain once and
+    /// caches the result.
+    private func currentToken() -> String? {
+        if let cachedToken { return cachedToken }
+        guard let token = try? credentialStore.accessToken() else { return nil }
+        cachedToken = token
+        return token
     }
 
     /// Merge a transcript-derived estimate. Called by the TranscriptStore
@@ -96,9 +110,11 @@ final class UsageViewModel {
         guard policy == .retryWithFreshToken,
               let fresh = try? credentialStore.accessToken()
         else {
+            cachedToken = nil
             state.mode = .reauthRequired
             return
         }
+        cachedToken = fresh
         await fetch(token: fresh, onUnauthorised: .requireReauth)
     }
 
