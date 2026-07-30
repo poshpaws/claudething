@@ -57,7 +57,7 @@ Notarisation needs a one-time credential profile:
 
 ```bash
 xcrun notarytool store-credentials claudething-notary \
-  --apple-id "you@example.com" --team-id U3T5VYWPDN --password "<app-specific password>"
+  --apple-id "you@example.com" --team-id <YOUR_TEAM_ID> --password "<app-specific password>"
 ```
 
 CI (`.github/workflows/release.yml`) builds and notarises automatically on `v*` tags. It expects these repo secrets: `BUILD_CERTIFICATE_BASE64` and `P12_PASSWORD` (Developer ID Application `.p12`, base64-encoded), `KEYCHAIN_PASSWORD` (any throwaway value for the CI keychain), and `APPLE_API_KEY_ID` / `APPLE_API_ISSUER` / `APPLE_API_KEY_BASE64` (an App Store Connect API key with Developer role, for `notarytool`).
