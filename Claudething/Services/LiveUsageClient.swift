@@ -95,7 +95,7 @@ struct LiveUsageClient: UsageClient {
 
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status != 401, status != 403 else { throw UsageClientError.unauthorised }
+        guard status != 401 else { throw UsageClientError.unauthorised }
         guard (200..<300).contains(status) else {
             throw UsageClientError.serverError(status: status)
         }
