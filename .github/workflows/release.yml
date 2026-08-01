@@ -52,7 +52,8 @@ jobs:
             -srcfolder dmg-root \
             -ov -format UDZO \
             dist/claudething.dmg
-          codesign --force --sign "Developer ID Application" dist/claudething.dmg
+          SIGN_HASH=$(security find-identity -v -p codesigning | awk '/Developer ID Application:.*\(U3T5VYWPDN\)/{print $2; exit}')
+          codesign --force --sign "$SIGN_HASH" dist/claudething.dmg
 
       - name: Notarise
         env:
