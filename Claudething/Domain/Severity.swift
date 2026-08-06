@@ -12,4 +12,12 @@ enum Severity: String, Comparable, CaseIterable {
     static func < (lhs: Severity, rhs: Severity) -> Bool {
         lhs.rank < rhs.rank
     }
+
+    static func forUsage(_ percent: Int, thresholds: [Int]) -> Severity {
+        let sorted = thresholds.sorted()
+        if percent >= 100 { return .limited }
+        if let critical = sorted.last, percent >= critical { return .critical }
+        if let warning = sorted.first, percent >= warning { return .warning }
+        return .normal
+    }
 }

@@ -49,7 +49,9 @@ enum UsageSnapshotDecoder {
         return UsageSnapshot(
             limits: (dto.limits ?? []).compactMap(gauge),
             creditSpend: money(from: dto.spend?.used),
-            fetchedAt: fetchedAt
+            fetchedAt: fetchedAt,
+            tokenActivity: nil,
+            creditUsage: nil
         )
     }
 
@@ -63,7 +65,8 @@ enum UsageSnapshotDecoder {
             percent: percent,
             severity: dto.severity.flatMap(Severity.init(rawValue:)) ?? .normal,
             resetsAt: resetsAt,
-            isActive: dto.isActive ?? false
+            isActive: dto.isActive ?? false,
+            title: nil
         )
     }
 

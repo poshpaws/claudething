@@ -1,6 +1,6 @@
 # claudething
 
-macOS menu bar app that shows Claude Code usage limits, spend, and token metadata at a glance — session and weekly gauges from Anthropic's usage endpoint, plus per-model spend estimates parsed from local Claude Code transcripts.
+macOS menu bar app that shows Claude Code, Codex, or Kiro usage at a glance. Switch providers in the popover to see Claude session/weekly limits and transcript-based spend estimates, Codex rate windows and token activity, or Kiro plan-credit usage.
 
 Free to use. If it's useful to you:
 
@@ -15,11 +15,13 @@ Free to use. If it's useful to you:
 ## Requirements
 
 - macOS 14+
-- [Claude Code](https://claude.com/claude-code) signed in on the same machine (for live limit gauges — the app still shows transcript-based spend estimates without it)
+- [Claude Code](https://claude.com/claude-code) signed in on the same machine for Claude limit gauges (transcript estimates work without sign-in)
+- [Codex CLI](https://developers.openai.com/codex/cli) installed and signed in for Codex usage
+- [Kiro CLI](https://kiro.dev/docs/cli/installation/) installed and signed in for Kiro usage
 
 ## Privacy
 
-Read-only: never writes to `~/.claude`, never calls a mutating endpoint. Nothing leaves the machine except the one authenticated read to `api.anthropic.com` to fetch your own usage data. Reads Claude Code's login token from the Keychain — macOS will ask you to approve this once.
+Read-only: never writes to `~/.claude` and never calls a mutating usage endpoint. Claude mode reads Claude Code's login token from the Keychain and fetches usage from Anthropic. Codex and Kiro modes launch their official local protocol processes, which own their credentials and fetch account usage; claudething never reads or stores their tokens.
 
 This is also why claudething will never be in the Mac App Store: reading another app's Keychain item and Claude Code's local transcript files requires reaching outside the App Sandbox, which the App Store doesn't allow. Direct download (above) is the only distribution channel.
 

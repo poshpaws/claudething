@@ -4,14 +4,17 @@ import os
 
 private let logger = Logger(subsystem: "com.swissunixsupport.claudething", category: "usage-polling")
 
-/// Owns UsageState; merges endpoint snapshots and transcript estimates into it.
+/// Owns UsageState and switches between Claude and Codex read-only sources.
 @MainActor
 @Observable
 final class UsageViewModel {
     private(set) var state = UsageState()
+    private(set) var provider: UsageProvider
 
     private let credentialStore: CredentialStore
     private let usageClient: UsageClient
+    private let codexUsageClient: CodexUsageClient
+    private let kiroUsageClient: KiroUsageClient
     private let notifier: Notifying
     private let thresholds: @MainActor () -> [Int]
 
@@ -35,13 +38,19 @@ final class UsageViewModel {
     init(
         credentialStore: CredentialStore,
         usageClient: UsageClient,
+        codexUsageClient: CodexUsageClient = UnavailableCodexUsageClient(),
+        kiroUsageClient: KiroUsageClient = UnavailableKiroUsageClient(),
         notifier: Notifying = NullNotifier(),
-        thresholds: @escaping @MainActor () -> [Int] = { [75, 90] }
+        thresholds: @escaping @MainActor () -> [Int] = { [75, 90] },
+        initialProvider: UsageProvider = .claude
     ) {
         self.credentialStore = credentialStore
         self.usageClient = usageClient
+        self.codexUsageClient = codexUsageClient
+        self.kiroUsageClient = kiroUsageClient
         self.notifier = notifier
         self.thresholds = thresholds
+        provider = initialProvider
     }
 
     deinit {
@@ -72,15 +81,72 @@ final class UsageViewModel {
         }
     }
 
-    /// Single fetch: read token, hit the usage endpoint, merge the snapshot.
-    /// On 401 the Keychain is re-read once (Claude Code refreshes the token
-    /// itself); a second 401 means the user must re-auth via Claude Code.
+    func selectProvider(_ provider: UsageProvider) {
+        guard provider != self.provider else { return }
+        self.provider = provider
+        UsageProviderSettings.save(provider)
+        state = UsageState(mode: .loading, estimate: state.estimate)
+        consecutiveFailures = 0
+        Task { await refresh() }
+    }
+
+    /// Single fetch from the selected provider.
     func refresh() async {
+        let requestedProvider = provider
+        switch requestedProvider {
+        case .claude:
+            await refreshClaude(expectedProvider: requestedProvider)
+        case .codex:
+            await refreshCodex(expectedProvider: requestedProvider)
+        case .kiro:
+            await refreshKiro(expectedProvider: requestedProvider)
+        }
+    }
+
+    /// Read the Claude token, hit the usage endpoint, and merge the snapshot.
+    /// On 401 the Keychain is re-read once; a second 401 requires re-auth.
+    private func refreshClaude(expectedProvider: UsageProvider) async {
         guard let token = currentToken() else {
-            state.mode = .transcriptOnly
+            if provider == expectedProvider { state.mode = .transcriptOnly }
             return
         }
-        await fetch(token: token, onUnauthorised: .retryWithFreshToken)
+        await fetchClaude(
+            token: token,
+            onUnauthorised: .retryWithFreshToken,
+            expectedProvider: expectedProvider
+        )
+    }
+
+    private func refreshCodex(expectedProvider: UsageProvider) async {
+        do {
+            let snapshot = try await codexUsageClient.fetchUsage()
+            guard provider == expectedProvider else { return }
+            apply(snapshot)
+        } catch {
+            guard provider == expectedProvider else { return }
+            if let error = error as? CodexUsageClientError {
+                state.mode = .unavailable(error.localizedDescription)
+            } else {
+                state.mode = .stale
+            }
+            consecutiveFailures += 1
+        }
+    }
+
+    private func refreshKiro(expectedProvider: UsageProvider) async {
+        do {
+            let snapshot = try await kiroUsageClient.fetchUsage()
+            guard provider == expectedProvider else { return }
+            apply(snapshot)
+        } catch {
+            guard provider == expectedProvider else { return }
+            if let error = error as? KiroUsageClientError {
+                state.mode = .unavailable(error.localizedDescription)
+            } else {
+                state.mode = .stale
+            }
+            consecutiveFailures += 1
+        }
     }
 
     /// Cached token if it's still valid; otherwise reads the Keychain once
@@ -108,18 +174,29 @@ final class UsageViewModel {
         case requireReauth
     }
 
-    private func fetch(token: String, onUnauthorised policy: UnauthorisedPolicy) async {
+    private func fetchClaude(
+        token: String,
+        onUnauthorised policy: UnauthorisedPolicy,
+        expectedProvider: UsageProvider
+    ) async {
         do {
-            apply(try await usageClient.fetchUsage(token: token))
+            let snapshot = try await usageClient.fetchUsage(token: token)
+            guard provider == expectedProvider else { return }
+            apply(snapshot)
         } catch UsageClientError.unauthorised {
-            await handleUnauthorised(policy)
+            await handleUnauthorised(policy, expectedProvider: expectedProvider)
         } catch {
+            guard provider == expectedProvider else { return }
             state.mode = .stale
             consecutiveFailures += 1
         }
     }
 
-    private func handleUnauthorised(_ policy: UnauthorisedPolicy) async {
+    private func handleUnauthorised(
+        _ policy: UnauthorisedPolicy,
+        expectedProvider: UsageProvider
+    ) async {
+        guard provider == expectedProvider else { return }
         logger.warning("Got 401, policy=\(String(describing: policy), privacy: .public)")
         guard policy == .retryWithFreshToken,
               let fresh = try? credentialStore.credential()
@@ -130,16 +207,30 @@ final class UsageViewModel {
             return
         }
         cachedCredential = fresh
-        await fetch(token: fresh.accessToken, onUnauthorised: .requireReauth)
+        await fetchClaude(
+            token: fresh.accessToken,
+            onUnauthorised: .requireReauth,
+            expectedProvider: expectedProvider
+        )
     }
 
     private func apply(_ snapshot: UsageSnapshot) {
-        state.limits = snapshot.limits
+        let localThresholds = thresholds()
+        state.limits = snapshot.limits.map { gauge in
+            var gauge = gauge
+            gauge.severity = max(
+                gauge.severity,
+                Severity.forUsage(gauge.percent, thresholds: localThresholds)
+            )
+            return gauge
+        }
         state.creditSpend = snapshot.creditSpend
+        state.tokenActivity = snapshot.tokenActivity
+        state.creditUsage = snapshot.creditUsage
         state.lastUpdated = snapshot.fetchedAt
         state.mode = .live
         consecutiveFailures = 0
-        notifier.evaluate(snapshot.limits, thresholds: thresholds())
+        notifier.evaluate(state.limits, thresholds: localThresholds)
     }
 }
 

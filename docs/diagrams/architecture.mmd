@@ -10,7 +10,9 @@ flowchart TB
         notifier["Notifier<br/>(threshold de-dup)"]
         subgraph services["Services (protocol-injected)"]
             direction TB
-            poller["LimitsPoller"]
+            claude["LiveUsageClient<br/>(Anthropic HTTP)"]
+            codex["LiveCodexUsageClient<br/>(app-server JSON-RPC)"]
+            kiro["LiveKiroUsageClient<br/>(ACP JSON-RPC)"]
             credstore["CredentialStore"]
             watcher["TranscriptStore<br/>(FSEvents watcher +<br/>incremental JSONL parser)"]
             pricing["PricingEngine"]
@@ -21,6 +23,8 @@ flowchart TB
         direction TB
         keychain[("macOS Keychain<br/>'Claude Code-credentials'")]
         api["api.anthropic.com<br/>GET /api/oauth/usage"]
+        codexcli["codex app-server"]
+        kirocli["kiro-cli acp"]
         transcripts[("~/.claude/projects/**/*.jsonl")]
         prices[("Price table<br/>(bundled + remote refresh)")]
         unc["UserNotifications"]
@@ -29,11 +33,15 @@ flowchart TB
     icon --> vm
     popover --> vm
     settings --> vm
-    vm --> poller
+    vm --> claude
+    vm --> codex
+    vm --> kiro
     vm --> watcher
     vm --> notifier
-    poller --> credstore --> keychain
-    poller --> api
+    claude --> credstore --> keychain
+    claude --> api
+    codex --> codexcli
+    kiro --> kirocli
     watcher --> transcripts
     watcher --> pricing --> prices
     notifier --> unc

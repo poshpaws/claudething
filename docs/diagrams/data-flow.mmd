@@ -6,6 +6,8 @@ sequenceDiagram
     participant T as TranscriptStore
     participant FS as ~/.claude/projects
     participant N as Notifier
+    participant C as Codex app-server
+    participant R as Kiro CLI ACP
 
     Note over VM,N: Launch
     VM->>P: start()
@@ -32,3 +34,12 @@ sequenceDiagram
     else token still stale
         P-->>VM: degraded(.reauthRequired)
     end
+
+    Note over VM,R: Codex provider poll
+    VM->>C: initialize + account usage requests
+    C-->>VM: rate windows, credits, token activity
+
+    Note over VM,R: Kiro provider poll
+    VM->>R: initialize + session/new (once)
+    VM->>R: execute structured usage command
+    R-->>VM: plan credits and billing reset

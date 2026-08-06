@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Menu bar display, launch at login, and notification thresholds.
 struct SettingsView: View {
+    let viewModel: UsageViewModel
     @AppStorage("showPercentInMenuBar") private var showPercent = true
     @AppStorage(NotificationSettingsKeys.warning) private var warningThreshold = 75
     @AppStorage(NotificationSettingsKeys.critical) private var criticalThreshold = 90
@@ -10,6 +11,15 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            row("Usage provider") {
+                Picker("", selection: providerBinding) {
+                    ForEach(UsageProvider.allCases) { provider in
+                        Text(provider.displayName).tag(provider)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 120)
+            }
             row("Show percentage in menu bar") {
                 Toggle("", isOn: $showPercent).labelsHidden()
             }
@@ -28,7 +38,7 @@ struct SettingsView: View {
                     .labelsHidden()
             }
             Divider()
-            Link("View usage & billing on Anthropic", destination: Self.billingURL)
+            Link(billingLinkTitle, destination: billingURL)
                 .font(.system(size: 12))
         }
         .padding(16)
@@ -43,7 +53,28 @@ struct SettingsView: View {
         }
     }
 
-    private static let billingURL = URL(string: "https://claude.ai/new#settings/usage")!
+    private var providerBinding: Binding<UsageProvider> {
+        Binding(
+            get: { viewModel.provider },
+            set: { viewModel.selectProvider($0) }
+        )
+    }
+
+    private var billingLinkTitle: String {
+        switch viewModel.provider {
+        case .claude: "View usage & billing on Anthropic"
+        case .codex: "View Codex usage"
+        case .kiro: "View Kiro usage"
+        }
+    }
+
+    private var billingURL: URL {
+        switch viewModel.provider {
+        case .claude: URL(string: "https://claude.ai/new#settings/usage")!
+        case .codex: URL(string: "https://chatgpt.com/codex/settings/usage")!
+        case .kiro: URL(string: "https://app.kiro.dev")!
+        }
+    }
 
     private func updateLaunchAtLogin(_ enabled: Bool) {
         do {

@@ -1,14 +1,17 @@
 import Foundation
 
-/// Composition root: live Keychain + endpoint polling, live transcript store.
+/// Composition root for Claude, Codex, and Kiro read-only usage sources.
 @MainActor
 enum AppContainer {
     static func makeUsageViewModel() -> UsageViewModel {
         let viewModel = UsageViewModel(
             credentialStore: KeychainCredentialStore(),
             usageClient: LiveUsageClient(),
+            codexUsageClient: LiveCodexUsageClient(),
+            kiroUsageClient: LiveKiroUsageClient(),
             notifier: LiveNotifier(),
-            thresholds: { NotificationSettings.currentThresholds() }
+            thresholds: { NotificationSettings.currentThresholds() },
+            initialProvider: UsageProviderSettings.current
         )
         viewModel.startPolling()
         viewModel.observe(makeTranscriptStore())

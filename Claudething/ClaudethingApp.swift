@@ -14,7 +14,7 @@ struct ClaudethingApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            SettingsView()
+            SettingsView(viewModel: viewModel)
         }
     }
 
@@ -30,8 +30,9 @@ struct ClaudethingApp: App {
 
     private var iconName: String {
         switch viewModel.state.worstActiveSeverity {
-        case .normal: "pawprint"
-        case .warning, .critical: "pawprint.fill"
+        case .normal: viewModel.provider.systemImage
+        case .warning, .critical:
+            viewModel.provider == .claude ? "pawprint.fill" : "exclamationmark.triangle.fill"
         case .limited: "nosign"
         }
     }

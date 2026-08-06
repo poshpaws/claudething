@@ -11,6 +11,16 @@ protocol UsageClient: Sendable {
     func fetchUsage(token: String) async throws -> UsageSnapshot
 }
 
+/// Read-only access to Codex account limits and aggregate token activity.
+protocol CodexUsageClient: Sendable {
+    func fetchUsage() async throws -> UsageSnapshot
+}
+
+/// Read-only access to Kiro plan credit usage through the local ACP process.
+protocol KiroUsageClient: Sendable {
+    func fetchUsage() async throws -> UsageSnapshot
+}
+
 /// Transcript-derived spend estimates (task 3 — not yet implemented).
 protocol TranscriptStoring: Sendable {
     var estimates: AsyncStream<SpendEstimate> { get }
