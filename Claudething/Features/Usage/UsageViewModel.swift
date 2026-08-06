@@ -1,5 +1,8 @@
 import Foundation
 import Observation
+import os
+
+private let logger = Logger(subsystem: "com.swissunixsupport.claudething", category: "usage-polling")
 
 /// Owns UsageState; merges endpoint snapshots and transcript estimates into it.
 @MainActor
@@ -19,10 +22,15 @@ final class UsageViewModel {
     @ObservationIgnored private nonisolated(unsafe) var estimateTask: Task<Void, Never>?
     private var consecutiveFailures = 0
 
-    /// In-memory cache of the Keychain-read token. Avoids hitting the Keychain
-    /// (and the OS access-consent prompt) on every poll cycle; only re-read on
-    /// a 401, when the cached token is known stale.
-    @ObservationIgnored private var cachedToken: String?
+    /// In-memory cache of the Keychain-read credential. Valid for as long as
+    /// Anthropic says the access token is valid (`expiresAt`), so the
+    /// Keychain — and its OS access-consent prompt — is only touched once per
+    /// token lifetime, not once per poll or once per wake.
+    @ObservationIgnored private var cachedCredential: OAuthCredential?
+
+    /// Re-read this long before the token's real expiry, so a poll never
+    /// races a token that expires mid-request.
+    private static let expiryBuffer: TimeInterval = 60
 
     init(
         credentialStore: CredentialStore,
@@ -75,13 +83,18 @@ final class UsageViewModel {
         await fetch(token: token, onUnauthorised: .retryWithFreshToken)
     }
 
-    /// Cached token if we have one; otherwise reads the Keychain once and
-    /// caches the result.
+    /// Cached token if it's still valid; otherwise reads the Keychain once
+    /// and caches the result for the remainder of its real Anthropic-issued
+    /// lifetime.
     private func currentToken() -> String? {
-        if let cachedToken { return cachedToken }
-        guard let token = try? credentialStore.accessToken() else { return nil }
-        cachedToken = token
-        return token
+        if let cachedCredential, cachedCredential.expiresAt > Date().addingTimeInterval(Self.expiryBuffer) {
+            logger.debug("Cache hit, expires \(cachedCredential.expiresAt.description, privacy: .public)")
+            return cachedCredential.accessToken
+        }
+        logger.info("Cache miss or expired, reading Keychain")
+        guard let credential = try? credentialStore.credential() else { return nil }
+        cachedCredential = credential
+        return credential.accessToken
     }
 
     /// Merge a transcript-derived estimate. Called by the TranscriptStore
@@ -107,15 +120,17 @@ final class UsageViewModel {
     }
 
     private func handleUnauthorised(_ policy: UnauthorisedPolicy) async {
+        logger.warning("Got 401, policy=\(String(describing: policy), privacy: .public)")
         guard policy == .retryWithFreshToken,
-              let fresh = try? credentialStore.accessToken()
+              let fresh = try? credentialStore.credential()
         else {
-            cachedToken = nil
+            logger.error("Second 401 or Keychain read failed — requiring reauth")
+            cachedCredential = nil
             state.mode = .reauthRequired
             return
         }
-        cachedToken = fresh
-        await fetch(token: fresh, onUnauthorised: .requireReauth)
+        cachedCredential = fresh
+        await fetch(token: fresh.accessToken, onUnauthorised: .requireReauth)
     }
 
     private func apply(_ snapshot: UsageSnapshot) {

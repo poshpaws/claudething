@@ -41,8 +41,10 @@ private let tolerantResponse = """
 
 struct OAuthCredentialsTests {
     @Test func parse_valid_keychain_json_yields_access_token() throws {
-        let json = #"{"claudeAiOauth": {"accessToken": "tok-123", "refreshToken": "r", "expiresAt": 1}}"#
-        #expect(try OAuthCredentials.parse(Data(json.utf8)) == "tok-123")
+        let json = #"{"claudeAiOauth": {"accessToken": "tok-123", "refreshToken": "r", "expiresAt": 1000}}"#
+        let credential = try OAuthCredentials.parse(Data(json.utf8))
+        #expect(credential?.accessToken == "tok-123")
+        #expect(credential?.expiresAt == Date(timeIntervalSince1970: 1))
     }
 
     @Test func parse_missing_oauth_object_yields_nil() throws {
@@ -113,7 +115,10 @@ struct PollIntervalTests {
 private final class SequenceCredentialStore: CredentialStore, @unchecked Sendable {
     private var tokens: [String?]
     init(tokens: [String?]) { self.tokens = tokens }
-    func accessToken() throws -> String? { tokens.isEmpty ? nil : tokens.removeFirst() }
+    func credential() throws -> OAuthCredential? {
+        guard !tokens.isEmpty, let token = tokens.removeFirst() else { return nil }
+        return OAuthCredential(accessToken: token, expiresAt: .distantFuture)
+    }
 }
 
 private final class SequencedUsageClient: UsageClient, @unchecked Sendable {

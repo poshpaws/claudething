@@ -3,7 +3,7 @@ import Foundation
 /// Read-only access to Claude Code's OAuth credentials. Returns nil when no
 /// credentials exist — the app then runs in transcript-only mode.
 protocol CredentialStore: Sendable {
-    func accessToken() throws -> String?
+    func credential() throws -> OAuthCredential?
 }
 
 /// Client for `GET /api/oauth/usage`.

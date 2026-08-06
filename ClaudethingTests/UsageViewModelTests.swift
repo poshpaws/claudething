@@ -53,7 +53,9 @@ private final class FakeNotifier: Notifying {
 
 private struct FakeCredentialStore: CredentialStore {
     var token: String?
-    func accessToken() throws -> String? { token }
+    func credential() throws -> OAuthCredential? {
+        token.map { OAuthCredential(accessToken: $0, expiresAt: .distantFuture) }
+    }
 }
 
 private final class FakeUsageClient: UsageClient, @unchecked Sendable {
