@@ -22,4 +22,5 @@ jobs:
           xcodebuild test \
             -project Claudething.xcodeproj \
             -scheme claudething \
-            -destination 'platform=macOS'
+            -destination 'platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO
