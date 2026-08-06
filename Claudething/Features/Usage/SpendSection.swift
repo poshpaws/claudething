@@ -4,17 +4,18 @@ import SwiftUI
 struct SpendSection: View {
     let creditSpend: Money?
     let estimate: SpendEstimate?
+    let sourceLabel: String
 
     var body: some View {
         VStack(spacing: 8) {
             if let creditSpend {
                 row(
                     label: "Extra usage credits",
-                    caption: "actual, from Anthropic",
+                    caption: "actual, from \(sourceLabel)",
                     value: creditSpend.formatted()
                 )
             }
-            if let estimate {
+            if let estimate, estimate.hasPricedUsage {
                 row(
                     label: "Token cost today",
                     caption: "estimated · prices \(estimate.priceTableDate.formatted(date: .abbreviated, time: .omitted))",

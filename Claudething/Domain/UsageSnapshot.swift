@@ -13,6 +13,7 @@ struct LimitGauge: Equatable, Identifiable {
         case session
         case weeklyAll = "weekly_all"
         case weeklyOpus = "weekly_opus"
+        case codexDailyTokens = "codex_daily_tokens"
         case unknown
 
         init(raw: String) {
@@ -34,6 +35,7 @@ extension LimitGauge {
         case .session: "Session (5 h)"
         case .weeklyAll: "Weekly — all models"
         case .weeklyOpus: "Weekly — Opus"
+        case .codexDailyTokens: "Codex — daily tokens"
         case .unknown: id
         }
     }

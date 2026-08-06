@@ -4,12 +4,18 @@ import SwiftUI
 /// MenuBarExtra popover and the Settings scene.
 @main
 struct ClaudethingApp: App {
-    @State private var viewModel = AppContainer.makeUsageViewModel()
+    @State private var claudeViewModel = AppContainer.makeUsageViewModel(for: .claude)
+    @State private var codexViewModel = AppContainer.makeUsageViewModel(for: .codex)
     @AppStorage("showPercentInMenuBar") private var showPercent = true
+    @AppStorage(Provider.storageKey) private var selectedProvider = Provider.claude
+
+    private var activeViewModel: UsageViewModel {
+        selectedProvider == .claude ? claudeViewModel : codexViewModel
+    }
 
     var body: some Scene {
         MenuBarExtra("claudething", systemImage: iconName) {
-            PopoverView(viewModel: viewModel)
+            PopoverView(viewModel: activeViewModel, provider: selectedProvider)
         }
         .menuBarExtraStyle(.window)
 
@@ -21,7 +27,7 @@ struct ClaudethingApp: App {
     private var menuBarLabel: some View {
         HStack(spacing: 3) {
             Image(systemName: iconName)
-            if showPercent, let percent = viewModel.state.activePercent {
+            if showPercent, let percent = activeViewModel.state.activePercent {
                 Text("\(percent)%")
                     .monospacedDigit()
             }
@@ -29,7 +35,7 @@ struct ClaudethingApp: App {
     }
 
     private var iconName: String {
-        switch viewModel.state.worstActiveSeverity {
+        switch activeViewModel.state.worstActiveSeverity {
         case .normal: "pawprint"
         case .warning, .critical: "pawprint.fill"
         case .limited: "nosign"

@@ -3,6 +3,7 @@ import SwiftUI
 /// The detail popover: gauges, spend, per-model table.
 struct PopoverView: View {
     let viewModel: UsageViewModel
+    let provider: Provider
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -12,7 +13,8 @@ struct PopoverView: View {
             Divider()
             SpendSection(
                 creditSpend: viewModel.state.creditSpend,
-                estimate: viewModel.state.estimate
+                estimate: viewModel.state.estimate,
+                sourceLabel: provider.creditSourceLabel
             )
             if let estimate = viewModel.state.estimate {
                 Divider()
@@ -43,11 +45,11 @@ struct PopoverView: View {
     private var gauges: some View {
         switch viewModel.state.mode {
         case .transcriptOnly:
-            Text("Sign in via Claude Code to see limits.")
+            Text(provider.signInHint)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
         case .reauthRequired:
-            Text("Open Claude Code to re-authenticate.")
+            Text(provider.reauthHint)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
         case .live, .stale:
