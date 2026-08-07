@@ -8,8 +8,13 @@ final class LiveNotifier: Notifying {
 
     init(center: UNUserNotificationCenter = .current()) {
         self.center = center
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        center.requestAuthorization(
+            options: [.alert, .sound],
+            completionHandler: Self.ignoreAuthorizationResult
+        )
     }
+
+    private nonisolated static func ignoreAuthorizationResult(_: Bool, _: (any Error)?) {}
 
     func evaluate(_ limits: [LimitGauge], thresholds: [Int]) {
         for crossing in evaluator.evaluate(limits, thresholds: thresholds) {
