@@ -46,6 +46,17 @@ struct ThresholdEvaluatorTests {
         #expect(afterReset.map(\.threshold) == [75])
     }
 
+    @Test func resetsAt_jitter_within_same_window_does_not_refire() {
+        // Pegged at 100%, server can wobble resets_at by a few seconds
+        // between polls without an actual new window starting.
+        var evaluator = ThresholdEvaluator()
+        _ = evaluator.evaluate([gauge(percent: 100, resetsAt: .init(timeIntervalSince1970: 100))], thresholds: [90])
+        let jittered = evaluator.evaluate(
+            [gauge(percent: 100, resetsAt: .init(timeIntervalSince1970: 107))], thresholds: [90]
+        )
+        #expect(jittered.isEmpty)
+    }
+
     @Test func inactive_limit_still_notifies() {
         // The weekly limit routinely sits above common thresholds while
         // is_active is false (the endpoint marks only one "primary" window
