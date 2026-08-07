@@ -118,30 +118,35 @@ final class UsageViewModel {
     }
 
     private func refreshCodex(expectedProvider: UsageProvider) async {
-        do {
-            let snapshot = try await codexUsageClient.fetchUsage()
-            guard provider == expectedProvider else { return }
-            apply(snapshot)
-        } catch {
-            guard provider == expectedProvider else { return }
-            if let error = error as? CodexUsageClientError {
-                state.mode = .unavailable(error.localizedDescription)
-            } else {
-                state.mode = .stale
-            }
-            consecutiveFailures += 1
-        }
+        await refreshExternal(
+            expectedProvider: expectedProvider,
+            fetch: codexUsageClient.fetchUsage,
+            typedMessage: { ($0 as? CodexUsageClientError)?.localizedDescription }
+        )
     }
 
     private func refreshKiro(expectedProvider: UsageProvider) async {
+        await refreshExternal(
+            expectedProvider: expectedProvider,
+            fetch: kiroUsageClient.fetchUsage,
+            typedMessage: { ($0 as? KiroUsageClientError)?.localizedDescription }
+        )
+    }
+
+    /// Shared fetch-and-apply logic for external provider clients (Codex, Kiro).
+    private func refreshExternal(
+        expectedProvider: UsageProvider,
+        fetch: () async throws -> UsageSnapshot,
+        typedMessage: (Error) -> String?
+    ) async {
         do {
-            let snapshot = try await kiroUsageClient.fetchUsage()
+            let snapshot = try await fetch()
             guard provider == expectedProvider else { return }
             apply(snapshot)
         } catch {
             guard provider == expectedProvider else { return }
-            if let error = error as? KiroUsageClientError {
-                state.mode = .unavailable(error.localizedDescription)
+            if let message = typedMessage(error) {
+                state.mode = .unavailable(message)
             } else {
                 state.mode = .stale
             }
