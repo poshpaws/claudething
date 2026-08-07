@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct ClaudethingApp: App {
     @State private var viewModel = AppContainer.makeUsageViewModel()
+    @State private var updateChecker = AppContainer.makeUpdateChecker()
     @AppStorage("showPercentInMenuBar") private var showPercent = true
 
     var body: some Scene {
@@ -14,7 +15,7 @@ struct ClaudethingApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            SettingsView(viewModel: viewModel)
+            SettingsView(viewModel: viewModel, updateChecker: updateChecker)
         }
     }
 

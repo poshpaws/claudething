@@ -18,6 +18,12 @@ enum AppContainer {
         return viewModel
     }
 
+    static func makeUpdateChecker() -> UpdateChecker {
+        let checker = UpdateChecker()
+        checker.startPolling()
+        return checker
+    }
+
     private static func makeTranscriptStore() -> TranscriptStore {
         let table = (try? PriceTable.bundled())
             ?? PriceTable(asOf: .distantPast, rates: [:])

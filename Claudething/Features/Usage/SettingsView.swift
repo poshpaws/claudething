@@ -4,6 +4,7 @@ import SwiftUI
 /// Menu bar display, launch at login, and notification thresholds.
 struct SettingsView: View {
     let viewModel: UsageViewModel
+    let updateChecker: UpdateChecker
     @AppStorage("showPercentInMenuBar") private var showPercent = true
     @AppStorage(NotificationSettingsKeys.warning) private var warningThreshold = 75
     @AppStorage(NotificationSettingsKeys.critical) private var criticalThreshold = 90
@@ -40,9 +41,26 @@ struct SettingsView: View {
             Divider()
             Link(billingLinkTitle, destination: billingURL)
                 .font(.system(size: 12))
+            updateRow
         }
         .padding(16)
         .frame(width: 320)
+    }
+
+    @ViewBuilder
+    private var updateRow: some View {
+        if updateChecker.isUpdateAvailable, let release = updateChecker.latestRelease {
+            Link("Update to v\(release.version) available", destination: release.url)
+                .font(.system(size: 12))
+        } else {
+            Text("claudething v\(currentVersion)")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var currentVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
     }
 
     private func row(_ label: String, @ViewBuilder control: () -> some View) -> some View {
