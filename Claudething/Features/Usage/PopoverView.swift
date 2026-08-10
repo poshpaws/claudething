@@ -32,6 +32,8 @@ struct PopoverView: View {
         }
         .padding(16)
         .frame(width: 320)
+        .animation(nil, value: viewModel.provider)
+        .animation(nil, value: viewModel.state.mode)
     }
 
     private var header: some View {

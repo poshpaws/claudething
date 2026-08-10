@@ -1,6 +1,6 @@
 import Foundation
 
-enum UsageProvider: String, CaseIterable, Identifiable {
+enum UsageProvider: String, CaseIterable, Identifiable, Equatable {
     case claude
     case codex
     case kiro
