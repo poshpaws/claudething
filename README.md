@@ -1,5 +1,7 @@
 # claudething
 
+[claudething.com](https://claudething.com)
+
 macOS menu bar app that shows Claude Code, Codex, or Kiro usage at a glance. Switch providers in the popover to see Claude session/weekly limits and transcript-based spend estimates, Codex rate windows and token activity, or Kiro plan-credit usage.
 
 Free to use. If it's useful to you:
