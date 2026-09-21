@@ -64,6 +64,26 @@ struct KiroUsageSnapshotDecoderTests {
         #expect(snapshot.creditUsage?.planName == "KIRO PRO")
     }
 
+    @Test func fractional_percentage_is_rounded_to_gauge_percent() throws {
+        let fixture = kiroUsageFixture.replacingOccurrences(
+            of: "\"percentage\": 27,",
+            with: "\"percentage\": 40.396,"
+        )
+        let response = try JSONDecoder().decode(
+            KiroACPUsageResponse.self,
+            from: Data(fixture.utf8)
+        )
+
+        let snapshot = try KiroUsageSnapshotDecoder.snapshot(
+            response,
+            fetchedAt: Date(timeIntervalSince1970: 1_786_020_000),
+            calendar: utcCalendar
+        )
+
+        #expect(snapshot.limits[0].percent == 40)
+        #expect(snapshot.creditUsage?.remainingPercent == 60)
+    }
+
     @Test func missing_credit_breakdown_is_rejected() throws {
         let response = KiroACPUsageResponse(
             success: true,

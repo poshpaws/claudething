@@ -287,7 +287,7 @@ struct KiroACPUsageResponse: Decodable, Equatable {
             let displayName: String
             let used: Decimal
             let limit: Decimal
-            let percentage: Int
+            let percentage: Double
             let hasLimit: Bool
         }
 
@@ -315,7 +315,7 @@ enum KiroUsageSnapshotDecoder {
               let reset = date(from: payload.billingCycleReset, calendar: calendar)
         else { throw KiroUsageClientError.invalidResponse }
 
-        let percent = max(0, min(100, credits.percentage))
+        let percent = max(0, min(100, Int(credits.percentage.rounded())))
         let creditUsage = CreditUsage(
             used: credits.used,
             limit: credits.limit,
