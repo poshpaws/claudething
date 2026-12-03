@@ -13,6 +13,8 @@ enum KiroUsageClientError: Error, Equatable, LocalizedError {
     case serverStopped
     case serverError(String)
     case invalidResponse
+    /// JSON-RPC -32601: this engine does not implement the requested method.
+    case methodNotFound
 
     var errorDescription: String? {
         switch self {
@@ -22,8 +24,18 @@ enum KiroUsageClientError: Error, Equatable, LocalizedError {
         case .serverStopped: "The Kiro usage service stopped unexpectedly."
         case .serverError(let message): message
         case .invalidResponse: "Kiro returned an unsupported usage response."
+        case .methodNotFound: "This Kiro CLI version cannot report usage."
         }
     }
+}
+
+/// How a running `kiro-cli acp` process serves usage.
+/// The v3 engine (Kiro CLI 3.7+ default) exposes `_kiro/account/getUsage`
+/// and rejects `_kiro.dev/commands/execute` with -32603 "Internal error".
+/// The v2 engine only serves the session-scoped `/usage` command.
+enum KiroUsageMethod: Equatable {
+    case accountGetUsage
+    case sessionCommand
 }
 
 /// Persistent JSON-RPC client for `kiro-cli acp`.
@@ -40,17 +52,37 @@ actor LiveKiroUsageClient: KiroUsageClient {
     private var outputBuffer = Data()
     private var nextID = 1
     private var pending: [Int: CheckedContinuation<Data, any Error>] = [:]
+    private var isInitialized = false
     private var sessionID: String?
+    /// Learned per process: v3 first, falling back to v2 on -32601.
+    private var usageMethod: KiroUsageMethod = .accountGetUsage
 
     init(executableURL: URL? = KiroExecutableLocator.find()) {
         self.executableURL = executableURL
     }
 
     func fetchUsage() async throws -> UsageSnapshot {
-        try await ensureStarted()
-        guard let sessionID else { throw KiroUsageClientError.serverStopped }
+        let response = try await usageResponse()
+        try KiroUsageResponseValidator.validate(response)
+        return try KiroUsageSnapshotDecoder.snapshot(response, fetchedAt: Date())
+    }
 
-        let response: KiroACPUsageResponse = try await request(
+    private func usageResponse() async throws -> KiroACPUsageResponse {
+        try await ensureStarted()
+        guard usageMethod == .accountGetUsage else { return try await sessionCommandUsage() }
+        do {
+            return try await requestWithoutStarting(method: "_kiro/account/getUsage", params: [:])
+        } catch KiroUsageClientError.methodNotFound {
+            kiroLogger.info("Kiro ACP lacks _kiro/account/getUsage; using the /usage command")
+            usageMethod = .sessionCommand
+            return try await sessionCommandUsage()
+        }
+    }
+
+    /// v2 engine path: `/usage` runs inside a session.
+    private func sessionCommandUsage() async throws -> KiroACPUsageResponse {
+        let sessionID = try await ensureSession()
+        return try await requestWithoutStarting(
             method: "_kiro.dev/commands/execute",
             params: [
                 "sessionId": sessionID,
@@ -60,19 +92,23 @@ actor LiveKiroUsageClient: KiroUsageClient {
                 ],
             ]
         )
-        guard response.success else {
-            let message = response.message ?? "Kiro could not retrieve usage."
-            if message.localizedCaseInsensitiveContains("sign in")
-                || message.localizedCaseInsensitiveContains("login") {
-                throw KiroUsageClientError.signedOut
-            }
-            throw KiroUsageClientError.serverError(message)
-        }
-        return try KiroUsageSnapshotDecoder.snapshot(response, fetchedAt: Date())
+    }
+
+    private func ensureSession() async throws -> String {
+        if let sessionID { return sessionID }
+        let session: NewSessionResponse = try await requestWithoutStarting(
+            method: "session/new",
+            params: [
+                "cwd": FileManager.default.temporaryDirectory.path,
+                "mcpServers": [],
+            ]
+        )
+        sessionID = session.sessionId
+        return session.sessionId
     }
 
     private func ensureStarted() async throws {
-        if sessionID != nil, process?.isRunning == true { return }
+        if isInitialized, process?.isRunning == true { return }
         guard let executableURL else { throw KiroUsageClientError.notInstalled }
 
         stop(with: KiroUsageClientError.serverStopped)
@@ -126,26 +162,11 @@ actor LiveKiroUsageClient: KiroUsageClient {
                     ],
                 ]
             )
-            let session: NewSessionResponse = try await requestWithoutStarting(
-                method: "session/new",
-                params: [
-                    "cwd": FileManager.default.temporaryDirectory.path,
-                    "mcpServers": [],
-                ]
-            )
-            sessionID = session.sessionId
+            isInitialized = true
         } catch {
             stop(with: error)
             throw error
         }
-    }
-
-    private func request<Result: Decodable>(
-        method: String,
-        params: [String: Any]? = nil
-    ) async throws -> Result {
-        try await ensureStarted()
-        return try await requestWithoutStarting(method: method, params: params)
     }
 
     private func requestWithoutStarting<Result: Decodable>(
@@ -213,8 +234,7 @@ actor LiveKiroUsageClient: KiroUsageClient {
         else { return }
 
         if let error = object["error"] as? [String: Any] {
-            let message = error["message"] as? String ?? "Kiro request failed."
-            continuation.resume(throwing: KiroUsageClientError.serverError(message))
+            continuation.resume(throwing: KiroJSONRPCError.clientError(from: error))
             return
         }
 
@@ -239,7 +259,9 @@ actor LiveKiroUsageClient: KiroUsageClient {
     }
 
     private func stop(with error: any Error, terminateProcess: Bool = true) {
+        isInitialized = false
         sessionID = nil
+        usageMethod = .accountGetUsage
         input = nil
         output?.readabilityHandler = nil
         errorOutput?.readabilityHandler = nil
@@ -301,6 +323,35 @@ struct KiroACPUsageResponse: Decodable, Equatable {
     let data: Payload?
 }
 
+/// Maps JSON-RPC error objects from `kiro-cli acp` to client errors.
+enum KiroJSONRPCError {
+    static let methodNotFoundCode = -32601
+
+    static func clientError(from error: [String: Any]) -> KiroUsageClientError {
+        if error["code"] as? Int == methodNotFoundCode { return .methodNotFound }
+        return .serverError(error["message"] as? String ?? "Kiro request failed.")
+    }
+}
+
+/// Turns Kiro's application-level failures into actionable errors.
+enum KiroUsageResponseValidator {
+    private static let signedOutMarkers = ["sign in", "login", "authentication failed"]
+
+    static func validate(_ response: KiroACPUsageResponse) throws {
+        guard response.success else {
+            let message = response.message ?? "Kiro could not retrieve usage."
+            if signedOutMarkers.contains(where: message.localizedCaseInsensitiveContains) {
+                throw KiroUsageClientError.signedOut
+            }
+            throw KiroUsageClientError.serverError(message)
+        }
+        // v3 reports success without data when the plan hides usage ("managed by admin").
+        if response.data == nil, let message = response.message {
+            throw KiroUsageClientError.serverError(message)
+        }
+    }
+}
+
 enum KiroUsageSnapshotDecoder {
     static func snapshot(
         _ response: KiroACPUsageResponse,
@@ -315,7 +366,7 @@ enum KiroUsageSnapshotDecoder {
               let reset = date(from: payload.billingCycleReset, calendar: calendar)
         else { throw KiroUsageClientError.invalidResponse }
 
-        let percent = max(0, min(100, Int(credits.percentage.rounded())))
+        let percent = usedPercent(credits)
         let creditUsage = CreditUsage(
             used: credits.used,
             limit: credits.limit,
@@ -337,6 +388,18 @@ enum KiroUsageSnapshotDecoder {
             fetchedAt: fetchedAt,
             creditUsage: creditUsage
         )
+    }
+
+    /// Derives the gauge from `used / limit`: the v3 engine truncates
+    /// `percentage` to an integer (0.99% arrives as 0) and v2 sends a fraction.
+    private static func usedPercent(_ credits: KiroACPUsageResponse.Payload.Breakdown) -> Int {
+        let raw: Double
+        if credits.limit > 0 {
+            raw = NSDecimalNumber(decimal: credits.used / credits.limit * 100).doubleValue
+        } else {
+            raw = credits.percentage
+        }
+        return max(0, min(100, Int(raw.rounded())))
     }
 
     private static func date(from raw: String, calendar: Calendar) -> Date? {

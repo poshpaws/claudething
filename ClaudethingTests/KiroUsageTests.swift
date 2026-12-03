@@ -64,10 +64,10 @@ struct KiroUsageSnapshotDecoderTests {
         #expect(snapshot.creditUsage?.planName == "KIRO PRO")
     }
 
-    @Test func fractional_percentage_is_rounded_to_gauge_percent() throws {
+    @Test func fractional_percentage_from_v2_engine_decodes() throws {
         let fixture = kiroUsageFixture.replacingOccurrences(
             of: "\"percentage\": 27,",
-            with: "\"percentage\": 40.396,"
+            with: "\"percentage\": 27.362,"
         )
         let response = try JSONDecoder().decode(
             KiroACPUsageResponse.self,
@@ -80,8 +80,28 @@ struct KiroUsageSnapshotDecoderTests {
             calendar: utcCalendar
         )
 
-        #expect(snapshot.limits[0].percent == 40)
-        #expect(snapshot.creditUsage?.remainingPercent == 60)
+        #expect(snapshot.limits[0].percent == 27)
+        #expect(snapshot.creditUsage?.remainingPercent == 73)
+    }
+
+    @Test func truncated_v3_percentage_is_recomputed_from_used_and_limit() throws {
+        let fixture = kiroUsageFixture
+            .replacingOccurrences(of: "\"used\": 273.62,", with: "\"used\": 49.57,")
+            .replacingOccurrences(of: "\"limit\": 1000,", with: "\"limit\": 5000,")
+            .replacingOccurrences(of: "\"percentage\": 27,", with: "\"percentage\": 0,")
+        let response = try JSONDecoder().decode(
+            KiroACPUsageResponse.self,
+            from: Data(fixture.utf8)
+        )
+
+        let snapshot = try KiroUsageSnapshotDecoder.snapshot(
+            response,
+            fetchedAt: Date(timeIntervalSince1970: 1_786_020_000),
+            calendar: utcCalendar
+        )
+
+        #expect(snapshot.limits[0].percent == 1)
+        #expect(snapshot.creditUsage?.remainingPercent == 99)
     }
 
     @Test func missing_credit_breakdown_is_rejected() throws {
@@ -97,6 +117,46 @@ struct KiroUsageSnapshotDecoderTests {
 
         #expect(throws: KiroUsageClientError.invalidResponse) {
             try KiroUsageSnapshotDecoder.snapshot(response, fetchedAt: .now)
+        }
+    }
+}
+
+struct KiroJSONRPCErrorTests {
+    @Test func method_not_found_triggers_engine_fallback() {
+        let error: [String: Any] = ["code": -32601, "message": "Method not found"]
+
+        #expect(KiroJSONRPCError.clientError(from: error) == .methodNotFound)
+    }
+
+    @Test func other_rpc_errors_surface_the_server_message() {
+        let error: [String: Any] = ["code": -32603, "message": "Internal error"]
+
+        #expect(KiroJSONRPCError.clientError(from: error) == .serverError("Internal error"))
+    }
+}
+
+struct KiroUsageResponseValidatorTests {
+    @Test func authentication_failure_maps_to_signed_out() {
+        let response = KiroACPUsageResponse(
+            success: false,
+            message: "Failed to retrieve usage information: Authentication failed: expired",
+            data: nil
+        )
+
+        #expect(throws: KiroUsageClientError.signedOut) {
+            try KiroUsageResponseValidator.validate(response)
+        }
+    }
+
+    @Test func success_without_data_surfaces_kiro_message() {
+        let response = KiroACPUsageResponse(
+            success: true,
+            message: "Your plan is managed by admin",
+            data: nil
+        )
+
+        #expect(throws: KiroUsageClientError.serverError("Your plan is managed by admin")) {
+            try KiroUsageResponseValidator.validate(response)
         }
     }
 }
